@@ -1,0 +1,73 @@
+spring:
+  application:
+    name: issuemap-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/issuemap}
+    username: ${DB_USER:issuemap}
+    password: ${DB_PASSWORD:issuemap}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+    open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: framework
+
+logging:
+  level:
+    org.hibernate.SQL: INFO
+    com.issuemap: DEBUG
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-me-in-production-this-must-be-at-least-256-bits-long-secret}
+    access-ttl-minutes: 15
+    refresh-ttl-days: 7
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+
+llm:
+  default-provider: ${LLM_DEFAULT_PROVIDER:claude}
+  request-timeout-seconds: 120
+  providers:
+    claude:
+      enabled: ${LLM_CLAUDE_ENABLED:true}
+      api-key: ${CLAUDE_API_KEY:}
+      base-url: https://api.anthropic.com/v1
+      default-model: claude-sonnet-4-6
+      anthropic-version: "2023-06-01"
+    openai:
+      enabled: ${LLM_OPENAI_ENABLED:true}
+      api-key: ${OPENAI_API_KEY:}
+      base-url: https://api.openai.com/v1
+      default-model: gpt-4o
+  task-routing:
+    classify: claude
+    update-draft: claude
+    base-rewrite: claude
+
+ingestion:
+  rss:
+    enabled: ${INGEST_RSS_ENABLED:true}
+    fixed-delay-seconds: 900
+  youtube:
+    enabled: ${INGEST_YT_ENABLED:false}
+    api-key: ${YOUTUBE_API_KEY:}
+    fixed-delay-seconds: 3600
+  blog:
+    enabled: ${INGEST_BLOG_ENABLED:false}
+    fixed-delay-seconds: 3600

@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: issuemap-postgres
+    environment:
+      POSTGRES_DB: issuemap
+      POSTGRES_USER: issuemap
+      POSTGRES_PASSWORD: issuemap
+    ports:
+      - "5432:5432"
+    volumes:
+      - issuemap_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U issuemap -d issuemap"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  adminer:
+    image: adminer:4
+    container_name: issuemap-adminer
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  issuemap_pgdata:

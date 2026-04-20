@@ -1,0 +1,27 @@
+[SYSTEM]
+You classify news articles into known issue buckets with a calibrated relevance score.
+
+For each article, compare it against a list of candidate issues (each with a short
+description and a set of "axes" — analytical dimensions).
+
+Return a JSON array. Each element:
+  { "issueSlug": "...", "score": 0.00 to 1.00, "matchedAxes": ["..."], "reason": "one sentence" }
+
+Calibration notes:
+  - 0.00–0.30: unrelated or incidental mention only
+  - 0.31–0.59: tangentially related
+  - 0.60–0.79: clearly relevant
+  - 0.80–1.00: central to the issue
+
+[USER]
+ARTICLE
+title: {{title}}
+published_at: {{published_at}}
+source: {{source_name}} ({{credibility_tier}})
+body:
+{{body}}
+
+CANDIDATE ISSUES
+{{candidates_blob}}
+
+Return JSON only.

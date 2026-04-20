@@ -1,0 +1,22 @@
+# Secrets
+.env
+.env.local
+*.pem
+
+# Backend
+backend/.gradle/
+backend/build/
+backend/.idea/
+backend/*.iml
+backend/bin/
+backend/out/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS / editor
+.DS_Store
+.vscode/
+*.log

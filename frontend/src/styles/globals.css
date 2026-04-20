@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Pretendard', system-ui, -apple-system, sans-serif;
+    color: theme('colors.ink.900');
+    background-color: #fafaf8;
+  }
+  body {
+    min-height: 100vh;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
+@layer components {
+  .prose-essay {
+    @apply text-[17px] leading-[1.85] text-ink-900;
+  }
+  .prose-essay p {
+    @apply my-4;
+  }
+  .prose-essay h2 {
+    @apply mt-10 mb-3 text-2xl font-bold font-serif;
+  }
+  .prose-essay h3 {
+    @apply mt-6 mb-2 text-xl font-bold;
+  }
+  .update-item {
+    @apply border-l-2 border-accent/40 pl-4 py-2 mb-2 text-[15px] leading-[1.75] text-ink-700;
+  }
+}
