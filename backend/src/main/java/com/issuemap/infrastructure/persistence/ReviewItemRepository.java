@@ -11,4 +11,5 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, Long> {
     List<ReviewItem> findByStatusOrderByCreatedAtAsc(ReviewStatus status);
     List<ReviewItem> findByStatusAndContentTypeOrderByCreatedAtAsc(ReviewStatus status, ReviewContentType type);
     long countByStatus(ReviewStatus status);
+    long countByIssueIdAndStatus(Long issueId, ReviewStatus status);
 }

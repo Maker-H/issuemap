@@ -16,7 +16,7 @@
 
 1. **① 라이브 에세이** — 축(dimension)별로 서술된 본문 + 각 단락 아래에 시간순으로 쌓이는 업데이트 스택
 2. **② 종합 분석** — 별도 섹션. 이번 주 전문가·평론가들의 시각을 직조한 평론
-3. **③ 도미노 시나리오** — 앞으로의 전개 시나리오 3~4개
+3. **③ 도미노 시나리오** — 앞으로의 전개 시나리오 3~4개 (가능성 포함)
 4. **④ 팔로우업 다이제스트** — 사용자가 팔로우한 이슈의 변화 알림(메일/푸시)
 
 ### 1.3 MVP 범위
@@ -67,10 +67,31 @@ MVP의 핵심 검증 지점:
 로그인 → 대시보드 (큐 적체량, 최근 활동)
        ├─ 검수 큐
        │   └─ 카드 승인 / 수정 / 반려
-       ├─ 이슈 관리 (CRUD, 축 관리)
-       │   └─ "본문 리라이트 트리거" 버튼
+       ├─ 이슈 관리 (리스트 + 생성)
+       │   └─ 이슈 파이프라인 상세 (/admin/issues/:id)
+       │        ├─ 파이프라인 진행 타임라인 (6단계)
+       │        ├─ AI 축 제안 패널
+       │        │   ├─ "AI 축 제안 실행" 버튼
+       │        │   ├─ PENDING 카드 — 승인 / 반려 / 반려 사유
+       │        │   ├─ 수동 축 추가
+       │        │   └─ "축 확정" / "확정 해제" 토글 (게이트)
+       │        └─ "본문 리라이트 트리거" / "업데이트 스캔 트리거"
+       │            └─ 축 확정 이전엔 비활성화
        ├─ 소스 관리 (RSS, 유튜브, 블로그 화이트리스트)
        └─ 원문 기사 리스트 (크롤된 것들)
+```
+
+### 3.3 이슈 파이프라인 단계
+
+하나의 이슈는 생성 직후부터 독자 페이지에 노출되기까지 다음 단계를 거친다. 관리자 상세 페이지 상단 타임라인에 시각화된다.
+
+```
+AXIS_PROPOSAL   — AI가 최근 원문을 바탕으로 축 후보 제안
+AXIS_FINALIZE   — 승인된 축 ≥ 1 → 관리자가 "축 확정" 버튼으로 잠금
+CLASSIFICATION  — 원문↔이슈 매칭 (article_issue_link 생성)
+ESSAY_BASE      — 축별 본문 초안 생성 및 published essay_base 존재
+REVIEW          — 검수 대기 review_item 존재
+LIVE            — 퍼블리시된 본문 + 검수 적체 0
 ```
 
 ---
@@ -143,11 +164,15 @@ flowchart LR
 ```mermaid
 erDiagram
     admin_user ||--o{ review_action : performs
+    admin_user ||--o{ axis_proposal : decides
 
     issue ||--o{ axis : contains
+    issue ||--o{ axis_proposal : candidates
     issue ||--o{ essay_base : has_versions
     issue ||--o{ article_issue_link : linked_from
     issue }o--o{ source : watches
+
+    axis_proposal }o--o| axis : approved_to
 
     source ||--o{ raw_article : ingests
     raw_article ||--o{ article_issue_link : relevant_to
@@ -162,6 +187,7 @@ erDiagram
 
     review_item ||--o{ review_action : audited_by
     llm_generation_log }o--|| review_item : produced
+    llm_generation_log }o--|| axis_proposal : produced
 ```
 
 ### 5.2 주요 엔티티
@@ -169,8 +195,9 @@ erDiagram
 | 엔티티 | 설명 |
 |---|---|
 | `admin_user` | 관리자 계정. 역할/이메일/해시 비밀번호 |
-| `issue` | 추적 중인 이슈. slug, title, description, status(active/archived) |
+| `issue` | 추적 중인 이슈. slug, title, description, status(active/archived), **`axes_finalized_at`** (NULL이면 축 확정 전) |
 | `axis` | 이슈의 관점 축. 예: "유가", "미국 정치". order_index로 정렬 |
+| `axis_proposal` | AI가 제안한 축 후보. name, description, reason, priority, status(PENDING/APPROVED/REJECTED), ai_model, ai_run_id, approved_axis_id, decided_by/decided_at/note |
 | `source` | 화이트리스트 소스. type(rss/youtube/blog), 신뢰도 등급(S/A/B) |
 | `raw_article` | 크롤된 원문. source_id, external_id, url, content_text, published_at |
 | `article_issue_link` | 원문↔이슈 매칭 + relevance_score |
@@ -217,14 +244,23 @@ POST   /api/admin/issues
 GET    /api/admin/issues/{id}
 PATCH  /api/admin/issues/{id}
 DELETE /api/admin/issues/{id}
-POST   /api/admin/issues/{id}/trigger-base-rewrite
-POST   /api/admin/issues/{id}/trigger-update-scan
+POST   /api/admin/issues/{id}/trigger-base-rewrite     # 축 확정 필요
+POST   /api/admin/issues/{id}/trigger-update-scan      # 축 확정 필요
+GET    /api/admin/issues/{id}/pipeline-status          # 6단계 현재 위치 + 집계
 
 # 축
 GET    /api/admin/issues/{id}/axes
-POST   /api/admin/issues/{id}/axes
+POST   /api/admin/issues/{id}/axes                     # 수동 추가 (AxisProposalService 경유)
 PATCH  /api/admin/axes/{id}
 DELETE /api/admin/axes/{id}
+
+# AI 축 제안
+POST   /api/admin/issues/{id}/axis-proposals/run       # LLM 호출 → PENDING 생성
+GET    /api/admin/issues/{id}/axis-proposals           # 전체 목록(상태별)
+POST   /api/admin/axis-proposals/{id}/approve          # APPROVED + Axis 생성
+POST   /api/admin/axis-proposals/{id}/reject           # { note }
+POST   /api/admin/issues/{id}/axes/finalize            # axes_finalized_at=NOW() 게이트
+POST   /api/admin/issues/{id}/axes/unlock              # 게이트 해제
 
 # 소스
 GET    /api/admin/sources
@@ -284,6 +320,34 @@ GET    /api/admin/stats/queue-health
 
 ## 7. 데이터 파이프라인
 
+### 7.0 축 제안 (Axis Proposal)
+
+이슈가 막 생성된 직후에는 축(axis)이 없다. 축은 이슈 전체 서술의 뼈대이므로, 신중하게 정해야 한다. 이 단계를 사람이 완전히 수동으로 채우는 대신, **AI가 제안 → 사람이 승인/반려/보완**하는 워크플로로 연다.
+
+트리거: 관리자 상세 페이지에서 "AI 축 제안 실행" 버튼.
+
+동작:
+1. 해당 이슈의 제목/설명 + 최근 30건의 `raw_article`(헤드라인 + 요지) 로드
+2. `prompts/axis_propose.txt` 프롬프트를 채워 LLM 호출 (task=`axis-propose`)
+3. LLM 응답(JSON 배열 `[{name, description, reason, priority}]`)을 파싱
+   - 마크다운 fence 제거, Jackson으로 readTree, priority 정수·중복 검증
+   - priority 오름차순 정렬
+4. 각 요소를 `axis_proposal` 테이블에 `status=PENDING`으로 저장. `ai_model`, `ai_run_id(llm_generation_log.id)` 기록
+5. 프론트 제안 패널에 카드 렌더:
+   - 우선순위 뱃지 + 제목 + 설명 + "뽑은 이유"(amber 박스)
+   - [승인] / [반려(사유 입력)] 버튼
+6. 승인 시:
+   - 다음 `order_index`로 `axis` 행 생성
+   - `axis_proposal.status=APPROVED`, `approved_axis_id` 세팅, `decided_by/at` 기록
+7. 반려 시:
+   - `status=REJECTED`, `note` 기록 (나중에 분석용)
+8. 관리자가 추가 축이 필요하면 **수동 추가** 폼으로 직접 `Axis` 생성 (제안 테이블을 건너뛰고 APPROVED 상태로 바로 만듦)
+9. 승인된 축 ≥ 1 시 "축 확정" 버튼 활성 → 누르면 `issue.axes_finalized_at = NOW()` 세팅. 이후 본문 리라이트/업데이트 스캔 트리거가 열린다. 필요하면 "확정 해제"로 언락 가능.
+
+게이트 의미:
+- `axes_finalized_at == NULL` → 뼈대 확정 전. 다운스트림 LLM 파이프라인(분류/드래프트/리라이트) 실행 금지. Controller에서 `400 axes_not_finalized` 반환.
+- `axes_finalized_at != NULL` → 다운스트림 실행 허용.
+
 ### 7.1 인제스천 (Ingestion)
 
 스케줄 주기: 소스 type별로 분리.
@@ -341,12 +405,38 @@ GET    /api/admin/stats/queue-health
 raw_article: fetched
 article_issue_link: auto-detected (score 기반)
 
+axis_proposal: PENDING → APPROVED (→ Axis 생성)
+                       → REJECTED (dead end, note 기록)
+
+issue.axes_finalized_at: NULL → timestamp (축 확정 게이트)
+
 essay_base:  draft → published → archived
 essay_update: draft → published → archived
              │
              └─ rejected (dead end)
 
 review_item: pending → approved / rejected / edited_approved
+```
+
+### 7.7 파이프라인 상태 집계 (Pipeline Status)
+
+`GET /api/admin/issues/{id}/pipeline-status`는 프론트 타임라인용 집계 DTO를 반환한다. 관리자 상세 페이지는 10초 polling으로 이를 읽어 6단계 진행도를 그린다.
+
+계산 로직 (`PipelineStatusService`):
+- `sources` — 이 이슈가 참조할 수 있는 활성 소스 수
+- `articles` — `article_issue_link` 개수 (이슈에 매칭된 원문)
+- `axes` — `APPROVED` 축 수 + `PENDING` 제안 수 + `axesFinalizedAt`
+- `essayBase` — 최신 published 버전 번호 (없으면 NULL)
+- `review` — `pending` 상태 `review_item` 수
+
+현재 스테이지 결정:
+```
+if axisApproved == 0                 → AXIS_PROPOSAL
+else if axesFinalizedAt == null      → AXIS_FINALIZE
+else if articleLinked == 0           → CLASSIFICATION
+else if essayVersion == null         → ESSAY_BASE
+else if reviewPending > 0            → REVIEW
+else                                 → LIVE
 ```
 
 ---
@@ -382,6 +472,7 @@ llm:
       base-url: https://api.openai.com/v1
       default-model: gpt-4o
   task-routing:
+    axis-propose: claude
     classify: claude
     update-draft: claude
     base-rewrite: claude
@@ -453,6 +544,7 @@ com.issuemap
 │   ├── review/              # ReviewItem, ReviewAction
 │   └── llm/                 # LlmGenerationLog
 ├── application/             # 서비스 계층 (트랜잭션 경계)
+│   ├── pipeline/            # AxisProposalService, PipelineStatusService, PipelineStatusDto
 │   ├── ingestion/
 │   ├── classification/
 │   ├── generation/
@@ -487,6 +579,7 @@ src/
 │       ├── DashboardPage.tsx
 │       ├── ReviewQueuePage.tsx
 │       ├── IssueManagePage.tsx
+│       ├── IssueDetailAdminPage.tsx     # 이슈별 파이프라인 상세
 │       └── SourceManagePage.tsx
 ├── components/
 │   ├── essay/
@@ -494,6 +587,9 @@ src/
 │   │   ├── SectionBlock.tsx
 │   │   ├── UpdateStack.tsx
 │   │   └── AxisSidebar.tsx
+│   ├── pipeline/
+│   │   ├── PipelineTimeline.tsx         # 6단계 진행 타임라인
+│   │   └── AxisProposalPanel.tsx        # AI 축 제안 + 승인/반려/수동추가/확정
 │   └── review/
 │       ├── ReviewCard.tsx
 │       └── CitationList.tsx
@@ -596,22 +692,23 @@ src/
 
 ## 15. MVP 구현 체크리스트 (작업 순서 제안)
 
-1. DB 스키마 Flyway V1 작성
-2. 엔티티·리포지토리 계층
-3. LLM 추상화 계층 (Claude + OpenAI + Router)
-4. Admin 인증 (JWT)
-5. Admin CRUD (Issue, Axis, Source)
-6. Public API (Issue detail 조회)
-7. RSS 인제스처 + 스케줄러
-8. 이슈 분류 서비스
-9. 업데이트 감지·드래프트 생성
-10. 검수 큐 API + Frontend
-11. 본문 리라이트 트리거 API + Frontend
-12. 독자 페이지 Frontend
-13. 자동 플래그 규칙
-14. YouTube / Blog 인제스처 추가
-15. 모니터링 대시보드 (큐 적체, LLM 비용)
-
----
-
-_끝_
+1. [x] DB 스키마 Flyway V1 작성
+2. [x] 엔티티·리포지토리 계층
+3. [x] LLM 추상화 계층 (Claude + OpenAI + Router + 로깅)
+4. [x] Admin 인증 (JWT)
+5. [x] Admin CRUD (Issue, Axis, Source)
+6. [x] Public API (Issue detail 조회)
+7. [x] RSS 인제스처 + 스케줄러 (Rome 기반)
+8. [x] **Flyway V3: `axis_proposal` + `issue.axes_finalized_at`**
+9. [x] **AI 축 제안 파이프라인** (`AxisProposalService` + `prompts/axis_propose.txt`)
+10. [x] **축 확정 게이트** (finalize / unlock + 다운스트림 트리거 차단)
+11. [x] **파이프라인 상태 집계** (`PipelineStatusService` + `/pipeline-status`)
+12. [x] **프론트: 이슈 파이프라인 상세 페이지** (Timeline + AxisProposalPanel)
+13. [x] 검수 큐 API + Frontend (스캐폴드)
+14. [x] 독자 페이지 Frontend (공개 에세이 뷰)
+15. [ ] 이슈 분류 서비스 (LLM 호출 + 파싱) — 실제 구현
+16. [ ] 업데이트 감지·드래프트 생성 — 실제 구현
+17. [ ] 본문 리라이트 — 실제 구현
+18. [ ] 자동 플래그 규칙
+19. [ ] YouTube / Blog 인제스처 추가
+20. [ ] 모니터링 대시보드 (큐 적체, LLM 비용)

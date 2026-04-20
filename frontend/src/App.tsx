@@ -6,6 +6,7 @@ import AdminLayout from './pages/admin/AdminLayout';
 import DashboardPage from './pages/admin/DashboardPage';
 import ReviewQueuePage from './pages/admin/ReviewQueuePage';
 import IssueManagePage from './pages/admin/IssueManagePage';
+import IssueDetailAdminPage from './pages/admin/IssueDetailAdminPage';
 import SourceManagePage from './pages/admin/SourceManagePage';
 import { useAuth } from './hooks/useAuth';
 
@@ -33,6 +34,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="review" element={<ReviewQueuePage />} />
         <Route path="issues" element={<IssueManagePage />} />
+        <Route path="issues/:id" element={<IssueDetailAdminPage />} />
         <Route path="sources" element={<SourceManagePage />} />
       </Route>
 

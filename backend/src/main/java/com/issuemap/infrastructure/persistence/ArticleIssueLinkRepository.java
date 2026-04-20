@@ -18,4 +18,6 @@ public interface ArticleIssueLinkRepository extends JpaRepository<ArticleIssueLi
            """)
     List<ArticleIssueLink> findRecentByIssue(@Param("issueId") Long issueId,
                                              @Param("since") Instant since);
+
+    long countByIssueId(Long issueId);
 }

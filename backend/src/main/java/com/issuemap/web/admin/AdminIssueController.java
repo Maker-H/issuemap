@@ -1,6 +1,10 @@
 package com.issuemap.web.admin;
 
+import com.issuemap.application.pipeline.AxisProposalService;
+import com.issuemap.application.pipeline.PipelineStatusDto;
+import com.issuemap.application.pipeline.PipelineStatusService;
 import com.issuemap.domain.issue.Axis;
+import com.issuemap.domain.issue.AxisProposal;
 import com.issuemap.domain.issue.Issue;
 import com.issuemap.domain.issue.IssueStatus;
 import com.issuemap.infrastructure.persistence.AxisRepository;
@@ -14,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/issues")
@@ -22,6 +27,8 @@ public class AdminIssueController {
 
     private final IssueRepository issues;
     private final AxisRepository axes;
+    private final AxisProposalService proposals;
+    private final PipelineStatusService pipeline;
 
     @GetMapping
     public List<Issue> list() {
@@ -64,35 +71,73 @@ public class AdminIssueController {
         return ResponseEntity.noContent().build();
     }
 
-    // Axes nested under issue --------------------------------------------
+    // Axes ---------------------------------------------------------------
 
     @GetMapping("/{id}/axes")
     public List<Axis> listAxes(@PathVariable Long id) {
         return axes.findByIssueIdOrderByOrderIndexAsc(id);
     }
 
+    /** Manually add an axis (outside the AI-proposal flow). */
     @PostMapping("/{id}/axes")
-    @Transactional
     public Axis addAxis(@PathVariable Long id, @Valid @RequestBody AxisRequest req) {
-        return axes.save(Axis.builder()
-                .issueId(id)
-                .name(req.name())
-                .description(req.description())
-                .orderIndex(req.orderIndex() == null ? 0 : req.orderIndex())
-                .build());
+        return proposals.addManualAxis(id, req.name(), req.description());
     }
 
-    // Generation triggers (stubs for now) --------------------------------
+    // Axis proposals -----------------------------------------------------
+
+    /** Trigger an AI run: LLM proposes 3~6 axes for this issue. */
+    @PostMapping("/{id}/axis-proposals/run")
+    public List<AxisProposal> runProposal(@PathVariable Long id) {
+        return proposals.propose(id);
+    }
+
+    @GetMapping("/{id}/axis-proposals")
+    public List<AxisProposal> listProposals(@PathVariable Long id) {
+        return proposals.list(id);
+    }
+
+    /** Lock axes for this issue — from here downstream pipeline can run. */
+    @PostMapping("/{id}/axes/finalize")
+    public Issue finalizeAxes(@PathVariable Long id) {
+        return proposals.finalizeAxes(id);
+    }
+
+    @PostMapping("/{id}/axes/unlock")
+    public Issue unlockAxes(@PathVariable Long id) {
+        return proposals.unlockAxes(id);
+    }
+
+    // Pipeline status ----------------------------------------------------
+
+    @GetMapping("/{id}/pipeline-status")
+    public PipelineStatusDto pipelineStatus(@PathVariable Long id) {
+        return pipeline.forIssue(id);
+    }
+
+    // Generation triggers (stubs for now) -------------------------------
 
     @PostMapping("/{id}/trigger-base-rewrite")
     public ResponseEntity<?> triggerBaseRewrite(@PathVariable Long id) {
-        // TODO: enqueue async job → BaseRewriteService
-        return ResponseEntity.accepted().body("queued");
+        Issue i = issues.findById(id).orElse(null);
+        if (i == null) return ResponseEntity.notFound().build();
+        if (i.getAxesFinalizedAt() == null) {
+            return ResponseEntity.badRequest().body(
+                    Map.of("error", "axes_not_finalized",
+                           "message", "축을 먼저 확정해야 합니다 (/axes/finalize)"));
+        }
+        return ResponseEntity.accepted().body(Map.of("status", "queued"));
     }
 
     @PostMapping("/{id}/trigger-update-scan")
     public ResponseEntity<?> triggerUpdateScan(@PathVariable Long id) {
-        // TODO: enqueue async job → UpdateDetectionService
-        return ResponseEntity.accepted().body("queued");
+        Issue i = issues.findById(id).orElse(null);
+        if (i == null) return ResponseEntity.notFound().build();
+        if (i.getAxesFinalizedAt() == null) {
+            return ResponseEntity.badRequest().body(
+                    Map.of("error", "axes_not_finalized",
+                           "message", "축을 먼저 확정해야 합니다 (/axes/finalize)"));
+        }
+        return ResponseEntity.accepted().body(Map.of("status", "queued"));
     }
 }

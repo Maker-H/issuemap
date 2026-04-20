@@ -95,6 +95,46 @@ export interface Issue {
   title: string;
   description: string | null;
   status: 'ACTIVE' | 'ARCHIVED';
+  axesFinalizedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type AxisProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface AxisProposal {
+  id: number;
+  issueId: number;
+  name: string;
+  description: string | null;
+  reason: string;
+  priority: number;
+  status: AxisProposalStatus;
+  aiModel: string | null;
+  approvedAxisId: number | null;
+  createdAt: string;
+  decidedAt: string | null;
+  note: string | null;
+}
+
+export type PipelineStage =
+  | 'AXIS_PROPOSAL'
+  | 'AXIS_FINALIZE'
+  | 'CLASSIFICATION'
+  | 'ESSAY_BASE'
+  | 'REVIEW'
+  | 'LIVE';
+
+export interface PipelineStatus {
+  sources: { activeCount: number };
+  articles: { totalArticles: number; linkedToIssue: number };
+  axes: {
+    approvedCount: number;
+    pendingCount: number;
+    rejectedCount: number;
+    finalizedAt: string | null;
+  };
+  essayBase: { version: number | null; status: string | null };
+  review: { pendingCount: number };
+  currentStage: PipelineStage;
 }

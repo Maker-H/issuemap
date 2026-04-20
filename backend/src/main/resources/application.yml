@@ -21,6 +21,8 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    # Dev 편의: 마이그레이션 전 체크섬 자동 복구. 프로덕션에서는 false 권장.
+    validate-on-migrate: false
     locations: classpath:db/migration
 
 server:

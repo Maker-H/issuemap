@@ -31,6 +31,9 @@ public class Issue {
     @Column(nullable = false, length = 32)
     private IssueStatus status;
 
+    @Column(name = "axes_finalized_at")
+    private Instant axesFinalizedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

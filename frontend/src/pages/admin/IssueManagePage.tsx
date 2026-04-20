@@ -1,11 +1,7 @@
 import { FormEvent, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  createIssueAdmin,
-  listIssuesAdmin,
-  triggerBaseRewrite,
-  triggerUpdateScan,
-} from '../../api/admin-issues';
+import { createIssueAdmin, listIssuesAdmin } from '../../api/admin-issues';
 
 export default function IssueManagePage() {
   const qc = useQueryClient();
@@ -70,6 +66,7 @@ export default function IssueManagePage() {
             <th className="py-2">Slug</th>
             <th>제목</th>
             <th>상태</th>
+            <th>축 확정</th>
             <th>수정</th>
             <th>액션</th>
           </tr>
@@ -80,20 +77,23 @@ export default function IssueManagePage() {
               <td className="py-2 font-mono text-xs">{i.slug}</td>
               <td>{i.title}</td>
               <td>{i.status}</td>
+              <td className="text-xs">
+                {i.axesFinalizedAt ? (
+                  <span className="text-emerald-700">
+                    {new Date(i.axesFinalizedAt).toLocaleDateString('ko-KR')}
+                  </span>
+                ) : (
+                  <span className="text-gray-400">미확정</span>
+                )}
+              </td>
               <td>{new Date(i.updatedAt).toLocaleDateString('ko-KR')}</td>
-              <td className="space-x-2">
-                <button
-                  onClick={() => triggerUpdateScan(i.id)}
-                  className="px-2 py-1 border border-ink-300 rounded text-xs"
-                >
-                  업데이트 스캔
-                </button>
-                <button
-                  onClick={() => triggerBaseRewrite(i.id)}
+              <td>
+                <Link
+                  to={`/admin/issues/${i.id}`}
                   className="px-2 py-1 border border-accent text-accent rounded text-xs"
                 >
-                  본문 리라이트
-                </button>
+                  파이프라인 열기 →
+                </Link>
               </td>
             </tr>
           ))}
